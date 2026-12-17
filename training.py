@@ -112,7 +112,7 @@ def train_session(net, mem, v, x, y, old, classes, epochs, gen, dev):
 
 
 @torch.no_grad()
-def evaluate(net, x, y, old, classes, tf, noise=0.0, gen=None, mem=None):
+def evaluate(net, x, y, old, classes, tf, noise=0.0, gen=None, mem=None, report_fusion=False):
     """x: min-max scaled test inputs; noise is added in that space, then tf is applied."""
     net.eval()
     if noise:
@@ -121,7 +121,12 @@ def evaluate(net, x, y, old, classes, tf, noise=0.0, gen=None, mem=None):
     p_net = torch.cat([net(b).softmax(1) for b in x.split(4096)])
     p_stat = None
     w = mem.v.get("fusion", cfg.FUSION_WEIGHT) if mem is not None else 0.0
-    if w and mem.v["space"] == "input" and mem.v["replay"] != "none":
+    if (
+        (w or report_fusion)
+        and mem is not None
+        and mem.v["space"] == "input"
+        and mem.v["replay"] != "none"
+    ):
         p_stat = (mem.log_density(x) / x.shape[1]).softmax(1)
 
     def score(w):
@@ -154,6 +159,7 @@ def run(
     order_seed=None,
     sessions_T=5,
     shot_seed=None,
+    report_fusion=False,
 ):
     v = dict(cfg.BASE)
     v.update(cfg.VARIANTS[variant])
@@ -195,7 +201,7 @@ def run(
         tests.append(xt)
         targets.append(yt)
         X, Y = torch.cat(tests), torch.cat(targets)
-        r = evaluate(net, X, Y, old, classes, tf, mem=mem)
+        r = evaluate(net, X, Y, old, classes, tf, mem=mem, report_fusion=report_fusion)
         r.update(
             session=t,
             train_entries=n_all,
